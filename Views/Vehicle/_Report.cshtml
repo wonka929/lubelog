@@ -126,6 +126,7 @@
             <div class="d-flex justify-content-center align-items-center col-12 chartContainer" id="monthFuelMileageReportContent">
                 @await Html.PartialAsync("_MPGByMonthReport", Model.FuelMileageForVehicleByMonth)
             </div>
+            @* Fuel/temp charts are shown in the modal; inline containers removed to avoid extra scrolling *@
         </div>
         <div class="col-md-3 col-12 chartContainer">
             <div class="d-grid">
@@ -134,6 +135,12 @@
             <div class="d-grid">
                 <button onclick="generateVehicleHistoryReport()" class="btn btn-secondary btn-md mt-1 mb-1">@translator.Translate(userLanguage, "Vehicle Maintenance Report")<i class="bi ms-2 bi-box-arrow-in-up-right"></i></button>
             </div>
+            <div class="d-grid">
+                <button onclick="refreshFuelTempByMonth()" class="btn btn-secondary btn-md mt-1 mb-1">Fuel vs Temp by Month<i class="bi ms-2 bi-bar-chart-steps"></i></button>
+            </div>
+                <div class="d-grid">
+                    <button onclick="showFuelTempScatter()" class="btn btn-secondary btn-md mt-1 mb-1">Fuel vs Temp Scatter<i class="bi ms-2 bi-scatter-chart"></i></button>
+                </div>
             <div class="d-grid">
                 <button onclick="exportAttachments()" class="btn btn-secondary btn-md mt-1 mb-1">@translator.Translate(userLanguage, "Export Attachments")<i class="bi ms-2 bi-box-arrow-in-up-right"></i></button>
             </div>
@@ -152,10 +159,15 @@
         </div>
     </div>
 </div>
-<div class="modal fade" data-bs-focus="false" id="vehicleDataTableModal" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal fade" data-bs-focus="false" id="vehicleDataTableModal" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content" id="vehicleDataTableModalContent">
-            
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="vehicleDataTableModalTitle"></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="vehicleDataTableModalBody">
+            </div>
         </div>
     </div>
 </div>

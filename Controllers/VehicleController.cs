@@ -95,6 +95,11 @@ namespace CarCareTracker.Controllers
         public IActionResult Index(int vehicleId)
         {
             var data = _dataAccess.GetVehicleById(vehicleId);
+            if (data == null)
+            {
+                // Vehicle not found - return 404 to avoid rendering a view with a null model
+                return NotFound();
+            }
             return View(data);
         }
         [HttpGet]

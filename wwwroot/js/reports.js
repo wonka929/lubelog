@@ -146,6 +146,75 @@ function refreshMPGChart() {
         refreshReportHeader();
     })
 }
+
+function refreshFuelTempByMonth() {
+    var vehicleId = GetVehicleId().vehicleId;
+    var year = getYear();
+    console.log(`refreshFuelTempByMonth: vehicleId=${vehicleId} year=${year}`);
+    // show a visible loading indicator so the user knows the request was sent
+    var loadingSwal = Swal.fire({
+        title: 'Loading...',
+        html: 'Requesting chart data...',
+        allowOutsideClick: false,
+        didOpen: () => {
+            Swal.showLoading();
+        }
+    });
+
+    $.post('/Vehicle/GetFuelTempByMonth', { vehicleId: vehicleId, year: year })
+        .done(function (data) {
+            Swal.close();
+            // load the monthly fuel/temp chart into the modal body and show modal
+            $("#vehicleDataTableModalTitle").text('Fuel Economy and Temperature');
+            $("#vehicleDataTableModalBody").html(data);
+            $("#vehicleDataTableModal").modal('show');
+            refreshReportHeader();
+        })
+        .fail(function (xhr, status, err) {
+            Swal.close();
+            console.error('GetFuelTempByMonth failed', status, err, xhr);
+            try {
+                var msg = xhr.responseText || genericErrorMessage();
+                Swal.fire({ icon: 'error', title: 'Error', html: msg });
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'Error', text: genericErrorMessage() });
+            }
+        });
+}
+
+function showFuelTempScatter() {
+    var vehicleId = GetVehicleId().vehicleId;
+    var year = getYear();
+    console.log(`showFuelTempScatter: vehicleId=${vehicleId} year=${year}`);
+    // show a visible loading indicator so the user knows the request was sent
+    Swal.fire({
+        title: 'Loading...',
+        html: 'Requesting scatter data...',
+        allowOutsideClick: false,
+        didOpen: () => {
+            Swal.showLoading();
+        }
+    });
+
+    $.post('/Vehicle/GetFuelTempScatter', { vehicleId: vehicleId, year: year })
+        .done(function (data) {
+            Swal.close();
+            // load the scatter into modal body and show modal
+            $("#vehicleDataTableModalTitle").text('Fuel Economy vs Temperature');
+            $("#vehicleDataTableModalBody").html(data);
+            $("#vehicleDataTableModal").modal('show');
+        })
+        .fail(function (xhr, status, err) {
+            Swal.close();
+            console.error('GetFuelTempScatter failed', status, err, xhr);
+            try {
+                var msg = xhr.responseText || genericErrorMessage();
+                Swal.fire({ icon: 'error', title: 'Error', html: msg });
+            } catch (e) {
+                Swal.fire({ icon: 'error', title: 'Error', text: genericErrorMessage() });
+            }
+        });
+}
 function refreshReportHeader() {
     var vehicleId = GetVehicleId().vehicleId;
     var year = getYear();

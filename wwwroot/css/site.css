@@ -145,7 +145,32 @@ html {
 
 .chartContainer {
     height: 30vh;
-    overflow: auto;
+    /* allow vertical scrolling but prevent horizontal scrollbars caused by wide canvases */
+    overflow-y: auto;
+    overflow-x: hidden;
+}
+
+/* additional container variant used in partials */
+.chart-container {
+    height: 30vh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+.chart-container canvas, .chartContainer canvas {
+    display: block;
+    width: 100% !important;
+    /* allow inline style or Chart.js to control height (prevents distortion) */
+    height: auto;
+    max-width: 100%;
+}
+
+/* Disable vertical scrolling specifically for the monthly fuel mileage container
+   so the chart is shown inline without its own scrollbar */
+#monthFuelMileageReportContent.chartContainer, #monthFuelMileageReportContent {
+    height: auto !important;
+    overflow: visible !important;
 }
 
 .vehicleNoteContainer {

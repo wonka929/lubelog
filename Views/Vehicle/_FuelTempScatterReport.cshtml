@@ -1,0 +1,79 @@
+@model CarCareTracker.Models.FuelTempScatterModel
+@{
+}
+@if (Model.Points != null && Model.Points.Any())
+{
+    <div class="chart-container">
+        <canvas id="fuel-temp-scatter" style="display:block;width:100%;height:420px;"></canvas>
+    </div>
+    <script>
+        (function(){
+            function renderFuelTempScatter() {
+                var pts = [];
+                @foreach (var p in Model.Points)
+                {
+                    @:pts.push({ x: globalParseFloat('@p.X'), y: globalParseFloat('@p.Y'), label: '@p.Label' });
+                }
+
+                // compute linear regression (least squares)
+                var n = pts.length;
+                var sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+                for (var i = 0; i < n; i++) {
+                    sumX += pts[i].x; sumY += pts[i].y; sumXY += pts[i].x * pts[i].y; sumXX += pts[i].x * pts[i].x;
+                }
+                var slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX);
+                var intercept = (sumY - slope * sumX) / n;
+                var minX = Math.min.apply(null, pts.map(p => p.x));
+                var maxX = Math.max.apply(null, pts.map(p => p.x));
+                var trend = [{ x: minX, y: slope * minX + intercept }, { x: maxX, y: slope * maxX + intercept }];
+
+                var ctxEl = document.getElementById('fuel-temp-scatter');
+                if (!ctxEl) return;
+                var ctx = ctxEl.getContext('2d');
+                var chart = new Chart(ctx, {
+                    type: 'scatter',
+                    data: {
+                        datasets: [
+                            { label: 'Fuel Economy vs Temperature (' + '@Model.MPGUnit' + ')', data: pts, backgroundColor: 'rgba(54,162,235,0.8)' },
+                            { label: 'Trendline', data: trend, type: 'line', fill: false, borderColor: 'rgba(255,99,132,0.8)', pointRadius: 0 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { title: { display: true, text: 'Fuel Economy vs Temperature' } },
+                        scales: {
+                            x: { title: { display: true, text: 'Fuel Economy (' + '@Model.MPGUnit' + ')' } },
+                            y: { title: { display: true, text: 'Temperature (' + '@Model.TempUnit' + ')' } }
+                        }
+                    }
+                });
+
+                // If the canvas is inside a modal, Chart may need a resize after the modal is shown
+                setTimeout(function () { try { chart.resize(); chart.update(); } catch (e) { console.warn('Chart resize/update failed', e); } }, 50);
+            }
+
+            // If the partial is loaded into the modal, wait for modal shown event; otherwise render after tiny delay
+            if (typeof $ !== 'undefined' && $('#vehicleDataTableModal').length) {
+                // One-time handler when modal is shown
+                $('#vehicleDataTableModal').one('shown.bs.modal.fueltemp', function () {
+                    $('#vehicleDataTableModalTitle').text('Fuel Economy vs Temperature');
+                    $('#vehicleDataTableModalBody').html($('#fuel-temp-scatter').closest('.chart-container, canvas'));
+                    renderFuelTempScatter();
+                });
+                // If modal is already visible, render immediately
+                if ($('#vehicleDataTableModal').hasClass('show')) {
+                    $('#vehicleDataTableModalTitle').text('Fuel Economy vs Temperature');
+                    renderFuelTempScatter();
+                }
+            } else {
+                // not loaded in modal context - render shortly after insertion
+                setTimeout(renderFuelTempScatter, 50);
+            }
+        })();
+    </script>
+}
+else
+{
+    <div class="text-center"><h5>No data found for scatter plot.</h5></div>
+}

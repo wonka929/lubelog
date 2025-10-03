@@ -1,9 +1,20 @@
 ﻿@using CarCareTracker.Helper
+@using CarCareTracker.Models
 @inject IConfigHelper config
 @inject ITranslationHelper translator
 @{
-    var userConfig = config.GetUserConfig(User);
-    var userLanguage = userConfig.UserLanguage;
+    // Defensive: GetUserConfig might throw or return null in some environments.
+    // Wrap in try/catch and fall back to defaults to avoid crashing the view.
+    UserConfig userConfig;
+    try
+    {
+        userConfig = config.GetUserConfig(User) ?? new UserConfig();
+    }
+    catch
+    {
+        userConfig = new UserConfig();
+    }
+    var userLanguage = userConfig?.UserLanguage ?? "en_US";
 }
 @model Vehicle
 @{

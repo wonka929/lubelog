@@ -49,7 +49,8 @@ namespace CarCareTracker.Controllers
             {
                 MonthName = x.Key.MonthName,
                 Cost = x.Sum(y => y.Cost),
-                DistanceTraveled = x.Max(y => y.DistanceTraveled)
+                // sum distances from odometer-derived entries (Max returned 0 when odometer data wasn't present)
+                DistanceTraveled = x.Sum(y => y.DistanceTraveled)
             }).ToList();
 
             //set available metrics
@@ -679,9 +680,98 @@ namespace CarCareTracker.Controllers
             };
             return PartialView("_MPGByMonthReport", mpgViewModel);
         }
+
         [TypeFilter(typeof(CollaboratorFilter))]
         [HttpPost]
-        public IActionResult GetCostByMonthByVehicle(int vehicleId, List<ImportMode> selectedMetrics, int year = 0)
+        public IActionResult GetFuelTempByMonth(int vehicleId, int year = 0)
+        {
+            var vehicleData = _dataAccess.GetVehicleById(vehicleId);
+            var gasRecords = _gasRecordDataAccess.GetGasRecordsByVehicleId(vehicleId);
+            var userConfig = _config.GetUserConfig(User);
+            // defensive: if vehicle not found or config missing, return empty model (no data)
+            if (vehicleData == null || userConfig == null)
+            {
+                var emptyModel = new CarCareTracker.Models.FuelTempRecordsModel
+                {
+                    Records = new List<CarCareTracker.Models.FuelTempRecord>(),
+                    MPGUnit = userConfig != null ? StaticHelper.GetFuelEconomyUnit(false, false, userConfig.UseMPG, userConfig.UseUKMPG) : "MPG",
+                    TempUnit = ""
+                };
+                return PartialView("_FuelTempByMonthReport", emptyModel);
+            }
+            var mileageData = _gasHelper.GetGasRecordViewModels(gasRecords, userConfig.UseMPG, !vehicleData.IsElectric && userConfig.UseUKMPG);
+            if (year != 0)
+            {
+                mileageData.RemoveAll(x => DateTime.Parse(x.Date).Year != year);
+            }
+
+            // build per-record dataset (date, mpg, temp) so we can plot each record across the selected year
+            var records = new List<CarCareTracker.Models.FuelTempRecord>();
+            foreach (var m in mileageData.OrderBy(x => DateTime.Parse(x.Date)))
+            {
+                double? mpgVal = null;
+                double? tempVal = null;
+                if (m.MilesPerGallon != default) mpgVal = (double)m.MilesPerGallon;
+                var tempField = m.ExtraFields?.FirstOrDefault(x => string.Equals(x.Name, "Temperature", StringComparison.OrdinalIgnoreCase));
+                if (tempField != null && !string.IsNullOrWhiteSpace(tempField.Value))
+                {
+                    decimal tempParsed;
+                    if (decimal.TryParse(tempField.Value, NumberStyles.Any, CultureInfo.InvariantCulture, out tempParsed) || decimal.TryParse(tempField.Value, NumberStyles.Any, CultureInfo.CurrentCulture, out tempParsed))
+                    {
+                        tempVal = (double)tempParsed;
+                    }
+                }
+
+                // include record only if either mpg or temp is present (we want to plot points and/or line across dates)
+                if (mpgVal.HasValue || tempVal.HasValue)
+                {
+                    DateTime dateParsed = DateTime.TryParse(m.Date, out var dp) ? dp : DateTime.MinValue;
+                    records.Add(new CarCareTracker.Models.FuelTempRecord { Date = m.Date, DateParsed = dateParsed, MPG = mpgVal, Temp = tempVal });
+                }
+            }
+
+            var recModel = new CarCareTracker.Models.FuelTempRecordsModel
+            {
+                Records = records.OrderBy(r => r.DateParsed).ToList(),
+                MPGUnit = StaticHelper.GetFuelEconomyUnit(vehicleData.IsElectric, vehicleData.UseHours, userConfig.UseMPG, userConfig.UseUKMPG),
+                TempUnit = ""
+            };
+            return PartialView("_FuelTempByMonthReport", recModel);
+        }
+
+        [TypeFilter(typeof(CollaboratorFilter))]
+        [HttpPost]
+        public IActionResult GetFuelTempScatter(int vehicleId, int year = 0)
+        {
+            var vehicleData = _dataAccess.GetVehicleById(vehicleId);
+            var gasRecords = _gasRecordDataAccess.GetGasRecordsByVehicleId(vehicleId);
+            var userConfig = _config.GetUserConfig(User);
+            if (vehicleData == null || userConfig == null)
+            {
+                var emptyScatter = new FuelTempScatterModel { Points = new List<FuelTempPoint>(), MPGUnit = userConfig != null ? StaticHelper.GetFuelEconomyUnit(false, false, userConfig.UseMPG, userConfig.UseUKMPG) : "MPG", TempUnit = "" };
+                return PartialView("_FuelTempScatterReport", emptyScatter);
+            }
+            var mileageData = _gasHelper.GetGasRecordViewModels(gasRecords, userConfig.UseMPG, !vehicleData.IsElectric && userConfig.UseUKMPG);
+            if (year != 0)
+            {
+                mileageData.RemoveAll(x => DateTime.Parse(x.Date).Year != year);
+            }
+            var points = new List<FuelTempPoint>();
+            foreach (var m in mileageData)
+            {
+                if (m.MilesPerGallon == default) continue;
+                var tempField = m.ExtraFields?.FirstOrDefault(x => string.Equals(x.Name, "Temperature", StringComparison.OrdinalIgnoreCase));
+                if (tempField == null || string.IsNullOrWhiteSpace(tempField.Value)) continue;
+                decimal tempVal;
+                if (!decimal.TryParse(tempField.Value, NumberStyles.Any, CultureInfo.InvariantCulture, out tempVal) && !decimal.TryParse(tempField.Value, NumberStyles.Any, CultureInfo.CurrentCulture, out tempVal)) continue;
+                points.Add(new FuelTempPoint { X = (double)m.MilesPerGallon, Y = (double)tempVal, Label = m.Date });
+            }
+            var scatterModel = new FuelTempScatterModel { Points = points, MPGUnit = StaticHelper.GetFuelEconomyUnit(vehicleData.IsElectric, vehicleData.UseHours, userConfig.UseMPG, userConfig.UseUKMPG), TempUnit = "" };
+            return PartialView("_FuelTempScatterReport", scatterModel);
+        }
+        [TypeFilter(typeof(CollaboratorFilter))]
+        [HttpPost]
+    public IActionResult GetCostByMonthByVehicle(int vehicleId, List<ImportMode> selectedMetrics, int year = 0)
         {
             List<CostForVehicleByMonth> allCosts = StaticHelper.GetBaseLineCosts();
             if (selectedMetrics.Contains(ImportMode.ServiceRecord))
@@ -703,6 +793,37 @@ namespace CarCareTracker.Controllers
             {
                 var gasRecords = _gasRecordDataAccess.GetGasRecordsByVehicleId(vehicleId);
                 allCosts.AddRange(_reportHelper.GetGasRecordSum(gasRecords, year));
+                    // also include distance traveled derived from gas records (DeltaMileage)
+                    try
+                    {
+                        var mileageData = _gasHelper.GetGasRecordViewModels(gasRecords, _config.GetUserConfig(User).UseMPG, !_dataAccess.GetVehicleById(vehicleId).IsElectric && _config.GetUserConfig(User).UseUKMPG);
+                        if (year != default)
+                        {
+                            mileageData.RemoveAll(x => DateTime.Parse(x.Date).Year != year);
+                        }
+                            var gasDistanceByMonth = new List<CostForVehicleByMonth>();
+                            var grouped = mileageData.GroupBy(x => x.MonthId);
+                            foreach (var g in grouped)
+                            {
+                                // For All Time we MUST sum per-record distances (DeltaMileage) across years.
+                                var distance = g.Sum(y => y.DeltaMileage);
+                                gasDistanceByMonth.Add(new CostForVehicleByMonth
+                                {
+                                    MonthId = g.Key,
+                                    MonthName = CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(g.Key),
+                                    Cost = 0,
+                                    DistanceTraveled = distance
+                                });
+                            }
+                            allCosts.AddRange(gasDistanceByMonth);
+                            // expose diagnostics for the view
+                            ViewBag.GasRecordsWithMileage = mileageData.Count(x => x.Mileage > 0);
+                            ViewBag.GasDeltaMileageSum = mileageData.Sum(x => x.DeltaMileage);
+                    }
+                    catch
+                    {
+                        // ignore any parsing issues and fall back to existing behaviour
+                    }
             }
             if (selectedMetrics.Contains(ImportMode.TaxRecord))
             {
@@ -718,7 +839,8 @@ namespace CarCareTracker.Controllers
             {
                 MonthName = x.Key.MonthName,
                 Cost = x.Sum(y => y.Cost),
-                DistanceTraveled = x.Max(y => y.DistanceTraveled)
+                DistanceTraveled = x.Sum(y => y.DistanceTraveled),
+                MonthId = x.Key.MonthId
             }).ToList();
             return PartialView("_GasCostByMonthReport", groupedRecord);
         }
@@ -746,6 +868,32 @@ namespace CarCareTracker.Controllers
             {
                 var gasRecords = _gasRecordDataAccess.GetGasRecordsByVehicleId(vehicleId);
                 allCosts.AddRange(_reportHelper.GetGasRecordSum(gasRecords, year, true));
+                try
+                {
+                    var mileageData = _gasHelper.GetGasRecordViewModels(gasRecords, _config.GetUserConfig(User).UseMPG, !_dataAccess.GetVehicleById(vehicleId).IsElectric && _config.GetUserConfig(User).UseUKMPG);
+                    if (year != default)
+                    {
+                        mileageData.RemoveAll(x => DateTime.Parse(x.Date).Year != year);
+                    }
+                    // aggregate gas-derived distance by Month AND Year (so grouping by year/month when requested)
+                    var gasDistanceByMonthYear = mileageData
+                        .Select(m => new { m.MonthId, Year = DateTime.Parse(m.Date).Year, Delta = m.DeltaMileage })
+                        .GroupBy(x => new { x.Year, x.MonthId })
+                        .Select(g => new CostForVehicleByMonth
+                        {
+                            Year = g.Key.Year,
+                            MonthId = g.Key.MonthId,
+                            MonthName = CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(g.Key.MonthId),
+                            Cost = 0,
+                            DistanceTraveled = g.Sum(x => x.Delta)
+                        });
+                    allCosts.AddRange(gasDistanceByMonthYear);
+                    ViewBag.GasRecordsWithMileage = mileageData.Count(x => x.Mileage > 0);
+                    ViewBag.GasDeltaMileageSum = mileageData.Sum(x => x.DeltaMileage);
+                }
+                catch
+                {
+                }
             }
             if (selectedMetrics.Contains(ImportMode.TaxRecord))
             {
@@ -762,7 +910,7 @@ namespace CarCareTracker.Controllers
                 Year = x.Key.Year,
                 MonthName = x.Key.MonthName,
                 Cost = x.Sum(y => y.Cost),
-                DistanceTraveled = x.Max(y => y.DistanceTraveled),
+                DistanceTraveled = x.Sum(y => y.DistanceTraveled),
                 MonthId = x.Key.MonthId
             }).ToList();
             var vehicleData = _dataAccess.GetVehicleById(vehicleId);
